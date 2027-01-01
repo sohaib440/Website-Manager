@@ -6,7 +6,8 @@ import { db } from "./db.ts";
 import { gh, inspectRepo } from "./github.ts";
 import { excerpt, placeArticle } from "./place.ts";
 import { errorText, fetchPage } from "./net.ts";
-import { enqueueChange, enqueuePublish, enqueueVerify } from "./queue.ts";
+import { afterMerge } from "./deploy.ts";
+import { enqueueChange, enqueuePublish } from "./queue.ts";
 import { getSetting } from "./settings.ts";
 import { buildTool } from "./toolsmith.ts";
 
@@ -249,7 +250,7 @@ export async function publishStep(id: string, attempt: number) {
   // A fix needs proof that the website still builds. Undoing a broken change is urgent, so a repository without tests is accepted there.
   if (checks === "passed" || (c.kind === "rollback" && checks === "none" && attempt >= 3)) {
     await approveChange(id, ROBOT);
-    await enqueueVerify(id);
+    await afterMerge(id);
   } else if (checks !== "failed" && attempt < MAX_CHECKS) await enqueuePublish(id, attempt + 1);
 }
 

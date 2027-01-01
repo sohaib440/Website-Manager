@@ -173,7 +173,7 @@ export async function checkCompetitors(w: Website, log: (m: string) => unknown, 
 
   const fresh: string[] = [];
   await Promise.all([1, 2, 3].map(async () => {
-    for (let c = queue.shift(); c; c = queue.shift()) { const added = await watch(c); fresh.push(...added.map((a) => a.url)); await log(`${c.domain}: ${added.length ? `new pages: ${added.map((a) => a.title).join(", ").slice(0, 400)}` : "nothing new"}`); }
+    for (let c = queue.shift(); c; c = queue.shift()) { const added = await watch(c); fresh.push(...added.map((a) => a.url)); await log(`${c.domain}: ${added.length ? `new pages: ${added.map((a) => a.title).join(", ").slice(0, 400)}` : (await db.competitor.findUnique({ where: { id: c.id }, select: { error: true } }))?.error ?? "nothing new"}`); }
   }));
   const read = await db.competitor.count({ where: { websiteId: w.id, error: null } });
   const base = `${total} competitors checked${read < total ? ` (${total - read} could not be read)` : ""}, ${fresh.length} new page(s) found`;

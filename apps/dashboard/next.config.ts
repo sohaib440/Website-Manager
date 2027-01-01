@@ -22,11 +22,12 @@ const config: NextConfig = {
     { source: "/analytics/:view(organic|search)", destination: "/analytics", permanent: false },
     { source: "/analytics/conversions", destination: "/analytics/engagement", permanent: false },
     // An address of a menu item without a tab opens the first tab.
-    ...[["seo", "overview"], ["keywords", "research"], ["competitors", "websites"], ["technical", "crawling"], ["content", "writer"], ["links", "backlinks"], ["tasks", "all"], ["growth", "opportunities"], ["github", "repositories"], ["deployments", "overview"]].map(([x, tab]) => ({ source: `/${x}`, destination: `/${x}/${tab}`, permanent: false })),
+    ...[["seo", "overview"], ["keywords", "research"], ["competitors", "websites"], ["technical", "crawling"], ["content", "writer"], ["links", "backlinks"], ["tasks", "all"], ["growth", "opportunities"], ["github", "repositories"]].map(([x, tab]) => ({ source: `/${x}`, destination: `/${x}/${tab}`, permanent: false })),
     { source: "/issues", destination: "/audits", permanent: false },
     { source: "/rankings/:x(overview|history)", destination: "/rankings", permanent: false },
     { source: "/rankings/:show(drops|opportunities)", destination: "/rankings?show=:show", permanent: false },
     { source: "/performance/:x(vitals|speed|images|mobile)", destination: "/performance", permanent: false },
+    { source: "/deployments/:x(overview|history|failed|rollbacks)", destination: "/deployments", permanent: false },
     { source: "/reports/daily", destination: "/reports", permanent: false },
     { source: "/reports/:show(weekly|monthly|custom)", destination: "/reports?show=:show", permanent: false },
     { source: "/system", destination: "/system/general", permanent: false },

@@ -44,7 +44,7 @@ export function toMarkdown(html: string): string {
 const inTemplate = (s: string) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
 const TOKEN = /\{\{RP_([A-Z_]+)(?::([\w,]+))?\}\}/g;
 /** The AI writes only the frame around the text. RankPilot puts the text in, escaped for each kind of file. */
-export function fillTokens(code: string, d: Draft, url: string): string {
+export function fillTokens(code: string, d: Draft, url: string, path = ""): string {
   const body = draftHtml(d, false), full = draftHtml(d), slug = pathOf(url).split("/").pop()!;
   const jsonLd = JSON.stringify({ "@context": "https://schema.org", "@graph": [{ "@type": "Article", headline: d.h1 || d.title, description: d.description, datePublished: today(), mainEntityOfPage: url }, ...(d.faqs.length ? [{ "@type": "FAQPage", mainEntity: d.faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }] : [])] }).replace(/</g, "\\u003c");
   const values: Record<string, (arg?: string) => string> = {
@@ -55,7 +55,13 @@ export function fillTokens(code: string, d: Draft, url: string): string {
     BODY_JSX: () => jsx(body), FULL_JSX: () => jsx(full), BODY_MARKDOWN: () => toMarkdown(body), FULL_MARKDOWN: () => toMarkdown(full), JSONLD: () => jsonLd,
     FAQS_JSON: (keys) => { const [q = "q", a = "a"] = (keys ?? "").split(",").filter(Boolean); return JSON.stringify(d.faqs.map((f) => ({ [q]: f.q, [a]: f.a })), null, 2); },
   };
-  return code.replace(TOKEN, (_, name: string, arg?: string) => { if (!values[name]) throw new Error(`The AI used an unknown placeholder: ${name}`); return values[name](arg); });
+  const react = /\.[jt]sx$/.test(path);
+  return code.replace(TOKEN, (_, name: string, arg: string | undefined, at: number) => {
+    // An AI often picks the HTML text for a React file. React needs closed tags, and a text between backticks needs its own escaping.
+    const before = react && /^(BODY|FULL)_HTML$/.test(name) ? code.slice(0, at).trimEnd().slice(-1) : "";
+    if (before && !/["']/.test(before)) name = name.replace("HTML", before === "`" ? "TEMPLATE" : "JSX");
+    if (!values[name]) throw new Error(`The AI used an unknown placeholder: ${name}`); return values[name](arg);
+  });
 }
 const jsx = (html: string) => html.replace(/[{}]/g, (c) => `{"${c}"}`).replace(/<(br|img)\b([^>]*)>/g, "<$1$2 />")
   .replace(/ style="([^"]*)"/g, (_, s: string) => ` style={{ ${s.split(";").filter(Boolean).map((x) => { const [k, v] = x.split(":"); return `${k.replace(/-(\w)/g, (_m, l: string) => l.toUpperCase())}: "${v}"`; }).join(", ")} }}`);
@@ -169,7 +175,7 @@ export async function placeArticle(ai: string, c: CodeChange & { website: { doma
     spent.push(r.usage);
     try {
       if (!r.value.possible) throw new Error(`Needs you: ${r.value.summary}`);
-      const edits: Edit[] = r.value.edits.map((e) => ({ ...e, new_text: fillTokens(e.new_text, d, url) }));
+      const edits: Edit[] = r.value.edits.map((e) => ({ ...e, new_text: fillTokens(e.new_text, d, url, e.path) }));
       const wrong = ownWords(r.value.edits, d, improve);
       if (wrong) throw new Error(wrong);
       for (const e of edits) {

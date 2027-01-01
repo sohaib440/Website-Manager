@@ -182,9 +182,14 @@ async function checkSite(w: Website, cycleId: string): Promise<{ site: Website |
 
 async function syncStep(site: Website, cycleId: string, source: Source) {
   const [, agent, label, sync] = SYNCS.find((x) => x[0] === source)!;
-  await step(site.id, cycleId, agent, async () => {
+  await step(site.id, cycleId, agent, async (log) => {
     if (!site.googleConnectionId || !site[SOURCES[source]]) return { skipped: `${label} is not connected for this website` };
-    try { return await sync(site); }
+    try {
+      const done = await sync(site), c = await compare(site.id, source), words = ({ weightedPosition, ...x }: Record<string, number>) => Object.entries({ ...x, ...(weightedPosition && x.impressions ? { position: weightedPosition / x.impressions } : {}) }).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k} ${v.toLocaleString("en-US", { maximumFractionDigits: 1 })}`).join(", ");
+      if (c.current) await log(`Last 28 days: ${words(c.current)}`);
+      if (c.previous) await log(`The 28 days before: ${words(c.previous)}`);
+      return done;
+    }
     catch (e) {
       const data = { status: "error", error: errorText(e) };
       await db.syncState.upsert({ where: { websiteId_source: { websiteId: site.id, source } }, create: { websiteId: site.id, source, ...data }, update: data });
@@ -210,6 +215,7 @@ async function growthStep(site: Website, cycleId: string) {
     const recs = r.value.recommendations.slice(0, 6).map((x) => ({ ...x, url: x.url && sameSite(x.url, site.domain) ? x.url : null }));
     answers.set(id, { summary: r.value.summary, recs });
     await log(r.value.summary);
+    for (const x of recs) await log(`Suggested: ${x.title}`);
     return { summary: `${recs.length} suggestion(s)`, usage: r.usage };
   }, id)));
   // Kept in a fixed order, so the result does not depend on which AI was fastest.
@@ -235,7 +241,7 @@ const keywordStep = (site: Website, cycleId: string, force = false) => step(site
 });
 const competitorStep = (site: Website, cycleId: string, force = false) => step(site.id, cycleId, "competitors", (log) => checkCompetitors(site, log, force));
 const indexStep = (site: Website, cycleId: string) => step(site.id, cycleId, "index", (log) => checkIndex(site, log));
-const bingStep = (site: Website, cycleId: string) => step(site.id, cycleId, "bing", () => syncBing(site));
+const bingStep = (site: Website, cycleId: string) => step(site.id, cycleId, "bing", (log) => syncBing(site, log));
 const contentStep = (site: Website, cycleId: string) => step(site.id, cycleId, "content", (log) => checkContent(site, log));
 const architectStep = (site: Website, cycleId: string, force = false) => step(site.id, cycleId, "architect", (log) => planStructure(site, log, force));
 const improveStep = (site: Website, cycleId: string) => step(site.id, cycleId, "improver", (log) => improvePages(site, log));

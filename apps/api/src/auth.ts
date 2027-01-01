@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpException, Post, Req, Res } from "@nestjs/common";
-import { db, hashPassword, newToken, sha256, verifyPassword } from "@rankpilot/core";
+import { actionOf, db, hashPassword, newToken, sha256, targetOf, verifyPassword } from "@rankpilot/core";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { parse } from "./http.ts";
@@ -25,16 +25,6 @@ type User = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 export const userOf = (req: Request) => (req as Request & { user: User }).user;
 export const currentSession = (req: Request) => sha256(cookie(req, COOKIE) ?? "");
 
-/** Plain words for the activity log. Request contents are never stored, because they can hold keys. */
-const ACTIONS: [RegExp, string][] = [
-  [/^POST auth\/login/, "Logged in"], [/^POST auth\/logout/, "Logged out"], [/^POST auth\/setup/, "Created the administrator account"],
-  [/^POST websites\/.+\/run/, "Started the agents"], [/^POST agents\/run/, "Started agents"], [/^POST websites$/, "Added a website"], [/^PATCH websites/, "Edited a website"], [/^DELETE websites/, "Removed a website"],
-  [/^POST changes\/.+\/approve/, "Approved a code change"], [/^POST changes\/.+\/reject/, "Rejected a code change"], [/^POST changes\/.+\/rollback/, "Requested a rollback"],
-  [/\/fix$/, "Asked an AI to prepare a fix"], [/^PATCH recommendations/, "Decided on a recommendation"], [/^PATCH issues/, "Changed an issue"], [/^POST research/, "Ran a paid SEO lookup"], [/^POST tracked/, "Changed tracked keywords"],
-  [/^POST articles\/.+\/images/, "Asked for new images"], [/^POST articles\/.+\/rewrite/, "Asked for a new draft"], [/^POST articles\/.+\/reject/, "Rejected a page"], [/^POST articles\/.+\/published/, "Marked a page as published"], [/^POST articles\/.+\/prepare/, "Prepared a page for publishing"], [/^POST articles$/, "Asked for a new page"],
-  [/^POST services\//, "Answered a question about a service"], [/^POST gaps\/run/, "Checked content gaps"], [/^POST structure\/links/, "Asked for links between pages"], [/^POST structure\/clash/, "Asked to fix competing pages"], [/^POST autostart/, "Changed the start with Windows"], [/^POST tools\//, "Tested an SEO tool"], [/^POST github\/connect/, "Connected a GitHub repository"], [/^PUT ai\//, "Changed an AI"], [/^DELETE ai\//, "Disconnected an AI"], [/^POST ai\//, "Tested an AI"], [/^PUT settings/, "Changed settings"], [/^DELETE google/, "Disconnected a Google account"], [/^POST users/, "Added a user"], [/^DELETE users/, "Removed a user"], [/^POST security/, "Logged out other sessions"], [/^POST backup/, "Restored a backup"],
-];
-
 /** Everything needs a login except the /auth routes. Changes also need a header other websites cannot send. */
 export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   try {
@@ -46,7 +36,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     if (user) (req as Request & { user: User }).user = user;
     if (req.method !== "GET" && req.method !== "HEAD") res.on("finish", () => {
       const name = `${req.method} ${path.slice(5)}`;
-      if (res.statusCode < 400) db.auditLog.create({ data: { user: user?.email ?? "Login page", action: ACTIONS.find(([re]) => re.test(name))?.[1] ?? name, target: path.slice(5) } }).catch((e) => console.error("Activity log:", e.message));
+      if (res.statusCode < 400) db.auditLog.create({ data: { user: user?.email ?? "Login page", action: actionOf(name)?.text ?? name, target: targetOf(path.slice(5), req.body) } }).catch((e) => console.error("Activity log:", e.message));
     });
     if (path.startsWith("/api/auth/")) return next();
     if (user && user.role !== "admin" && ((req.method !== "GET" && req.method !== "HEAD") || path === "/api/google/start")) return void res.status(403).json({ error: "Your account can view but not change things" });

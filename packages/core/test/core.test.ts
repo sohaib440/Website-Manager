@@ -1,3 +1,5 @@
+import { took } from "../src/activity-detail.ts";
+import { aboutOf, actionOf, changesIn, joinRepeats, targetOf } from "../src/activity.ts";
 import { culprits, fileName, pagesToTest } from "../src/pagespeed.ts";
 import { addVisit, visitOf } from "../src/uptime.ts";
 import { savingOf } from "../src/pagespeed.ts";
@@ -290,6 +292,9 @@ test("pictures reach every kind of file, and the preview uses the website's own 
   const d: Draft = { ...draft, images: [{ heading: null, name: "c.svg", alt: 'A {cover} "x"', caption: "", width: 10, height: 5, svg: "<svg/>" }, { heading: "Part <1>", name: "i.svg", alt: "Info", caption: "Cap", width: 10, height: 5, svg: "<svg/>" }] };
   assert.match(toMarkdown(draftHtml(d)), /!\[Info\]\(\/article-images\/i\.svg\)\n\n\*Cap\*/);
   assert.equal(await syntaxProblem("a.tsx", fillTokens("export const P = () => <div>{{RP_FULL_JSX}}</div>;", d, "https://me.com/a")), null);
+  // The AI chose the HTML text for a React file: the picture would leave an open tag.
+  for (const code of ["export const P = () => <div>{{RP_BODY_HTML}}</div>;", "export const P = () => <div>\n  <b>x</b>\n  {{RP_FULL_HTML}}\n</div>;", "export const P = { html: `{{RP_FULL_HTML}}` };"]) assert.equal(await syntaxProblem("a.tsx", fillTokens(code, d, "https://me.com/a", "a.tsx")), null);
+  assert.ok(fillTokens("<main>{{RP_BODY_HTML}}</main>", d, "https://me.com/a", "a.html").includes('alt="Info"'));
   assert.equal(publicFolder(["public/logo.png", "apps/x/public/a.png"]), "public/"); assert.equal(publicFolder(["static/a.css"]), "static/"); assert.equal(publicFolder(["index.html"]), "");
   const page = `<html><head><title>Old</title><meta name="description" content="Old text"></head><body><header>Menu</header><main><nav><a>Old title</a></nav><h1>Old title</h1><p>Old text</p><span>6 min read</span><i>6<!-- --> min read</i><ol><li><button>First</button></li><li><button>Second</button></li></ol><div class="prose"><h2>First</h2><p>a</p><h2>Second</h2><p>b</p></div><section><details><summary>q1</summary><p>x</p></details><details><summary>q2</summary><p>y</p></details></section></main><script>bad()</script></body></html>`;
   const out = fillPage(page, d, false);
@@ -558,4 +563,26 @@ test("uptime: records when a website was down", () => {
   assert.equal(u.down, false); assert.deepEqual(u.incidents.map((i) => [i.from, i.to]), [[t(5).toISOString(), t(15).toISOString()]]); assert.deepEqual(u.days["2027-01-01"], [2, 2]);
   u = addVisit(addVisit(u, bad, t(20)), good, t(600));
   assert.equal(u.incidents[0].to, t(20).toISOString(), "hours with this computer off are not counted");
+});
+
+test("the activity log uses plain words, joins repeats and never keeps a value", () => {
+  assert.equal(actionOf("PUT servers/x")?.text, "Connected or edited the live server");
+  assert.equal(actionOf("POST servers/x/deploy")?.text, "Started a deployment");
+  assert.equal(actionOf("POST unknown"), null);
+  assert.equal(targetOf("settings", { serpapiKey: "secret-value", autoPublish: "true", other: "x" }), "settings/serpapiKey,autoPublish?autoPublish=true");
+  assert.equal(aboutOf("settings/serpapiKey,autoPublish?autoPublish=true"), "SerpApi, Publish safe fixes");
+  assert.equal(targetOf("agents/run", { site: "x/../y", agent: "speed" }), "agents/run/all/speed");
+  assert.equal(aboutOf("agents/run/all/speed"), "Performance Agent");
+  const ai = targetOf("ai/providers/gemini", { key: "secret-value", model: "gemini-x", jobs: { growth: true, writing: false } });
+  assert.ok(!ai.includes("secret-value"));
+  assert.equal(aboutOf(ai), "Gemini");
+  assert.deepEqual(changesIn(ai).map((x) => x[0]), ["Model", "Key", "Turned on", "Turned off"]);
+  assert.equal(targetOf("servers/x", { host: "1.2.3.4", password: "secret-value", auto: false }), "servers/x?auto=false");
+  assert.equal(targetOf("users", { email: "a@example.com", password: "secret-value" }), "users");
+  assert.equal(took(200), "Less than a second"); assert.equal(took(127_000), "2 min 7 s");
+  const e = (min: number, by: "person" | "agent" = "person", action = "Changed settings") => { const at = new Date(Date.UTC(2027, 0, 1, 12, min)); return { id: `${min}${by}${action}`, at, since: at, count: 1, times: [at], ms: null, by, who: "You", kind: "settings" as const, action, about: null, detail: null, siteId: null, site: null, href: null, state: "ok" as const }; };
+  const r = joinRepeats([e(40), e(39, "agent"), e(38, "person", "Tested an AI"), e(30), e(29, "agent"), e(20), e(1)]);
+  assert.deepEqual(r.map((x) => [x.by, x.action, x.count]), [["person", "Changed settings", 3], ["agent", "Changed settings", 1], ["person", "Tested an AI", 1], ["agent", "Changed settings", 1], ["person", "Changed settings", 1]]);
+  assert.equal(r[0].since.getUTCMinutes(), 20);
+  assert.deepEqual(joinRepeats([50, 30, 1].map((m) => ({ ...e(m, "agent"), state: "failed" as const, detail: "No credit" }))).map((x) => x.count), [3]);
 });

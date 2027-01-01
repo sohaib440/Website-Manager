@@ -1,6 +1,7 @@
 "use client";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
+import { ActivityLog } from "@/activity";
 import { Changes } from "@/changes";
 import { Writer } from "@/writer";
 import { Issues } from "@/issues";
@@ -41,9 +42,8 @@ const PAGES: Record<string, () => React.ReactNode> = {
   "agents/configuration": () => <AgentConfig />,
   "issues/investigating": () => <Changes show={(c) => c.status === "preparing" || c.status === "pending"} empty="No AI is working on an issue right now" />,
   "github/changes": () => <Changes show={() => true} empty="No code changes yet. Open Issues & Fixes and press Let AI fix it." rollback />,
-  "deployments/rollbacks": () => <Changes show={(c) => c.kind === "rollback" || c.status === "merged"} empty="Nothing has gone live yet, so there is nothing to roll back" rollback />,
   "analytics/engagement": () => <div className="space-y-8"><Analytics view="engagement" /><VisitorDetails /><Analytics view="conversions" /></div>, "analytics/indexing": () => <GoogleIndex />, "analytics/adsense": () => <Analytics view="adsense" />,
-  "system/seo-tools": () => <SeoTools />, "system/users": () => <Users />, "system/ai-model": () => <AiModel />, "system/policies": () => <Policies />, "system/security": () => <Security />, "system/backup": () => <Backup />, "system/general": () => <General />,
+  "system/seo-tools": () => <SeoTools />, "system/users": () => <Users />, "system/ai-model": () => <AiModel />, "system/policies": () => <Policies />, "system/security": () => <Security />, "system/backup": () => <Backup />, "system/general": () => <General />, "system/activity": () => <ActivityLog />,
 };
 export default function ViewPage() {
   const { section, view } = useParams<{ section: string; view: string }>();

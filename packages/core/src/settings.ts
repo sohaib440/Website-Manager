@@ -18,6 +18,7 @@ export const SETTINGS = {
   disabledAgents: { secret: false },
   nightlyHour: { secret: false },
   aiProviders: { secret: true },
+  deployServers: { secret: true },
   aiModel: { secret: false },
   aiMonthlyBudgetUsd: { secret: false },
 } as const;

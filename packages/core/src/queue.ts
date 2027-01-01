@@ -33,6 +33,14 @@ export const enqueueArticle = (articleId: string, imagesOnly?: "photos" | "all")
 /** Waits for the website's own deployment before checking it. */
 export const enqueueVerify = (changeId: string, delay = Number(process.env.VERIFY_DELAY_MS ?? 5 * 60_000)) => getQueue().add("verify", { changeId }, { delay, removeOnComplete: true, removeOnFail: true });
 
+/** One deployment per website at a time. False when one is already waiting or running. */
+export async function enqueueDeploy(websiteId: string): Promise<boolean> {
+  const jobId = `deploy-${websiteId}`;
+  if (await getQueue().getJob(jobId)) return false;
+  await getQueue().add("deploy", { websiteId }, { jobId, removeOnComplete: true, removeOnFail: true });
+  return true;
+}
+
 const PUBLISH_EVERY = Number(process.env.PUBLISH_CHECK_MS ?? 60_000);
 /** Looks at a waiting change again after a minute, to publish it once its tests pass. */
 export const enqueuePublish = (changeId: string, attempt = 1) => getQueue().add("publish", { changeId, attempt }, { delay: PUBLISH_EVERY, removeOnComplete: true, removeOnFail: true });

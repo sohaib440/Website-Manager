@@ -15,7 +15,7 @@ const SETTINGS: Leaf[] = ([
   ["policies", "Autonomy & Approval Policies", "What the AIs may do by themselves, and what waits for you."],
   ["notifications", "Notifications", "What needs your attention from the last 7 days."],
   ["security", "Security & Audit", "How RankPilot is protected, and which keys it holds."],
-  ["activity", "Activity Logs", "Every change made in RankPilot, newest first."],
+  ["activity", "Activity Logs", "What you, the agents and RankPilot did, newest first."],
   ["backup", "Backup & Recovery", "Keep a copy of your RankPilot data, or bring one back."],
 ] as const).map(([slug, label, text]) => ({ href: `/system/${slug}`, label, text }));
 
@@ -46,7 +46,7 @@ export const NAV: { label: string; sections: Section[] }[] = [
   ] },
   { label: "Development & Deployment", sections: [
     s("github", "GitHub & Code Changes", Code2, [["repositories", "Repositories"], ["changes", "Code Changes"], ["branches", "Branches"], ["pulls", "Pull Requests"], ["builds", "Builds and tests"]]),
-    s("deployments", "Deployments", Rocket, [["overview", "Overview"], ["history", "History"], ["failed", "Failed"], ["rollbacks", "Rollbacks"]]),
+    s("deployments", "Deployments", Rocket, [["/deployments", "Deployments"]]),
   ] },
   { label: "Control Center", sections: [
     s("approvals", "Approvals", ClipboardCheck, [["/approvals", "Approvals"]]),

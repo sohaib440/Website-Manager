@@ -51,7 +51,7 @@ export function sumRows(rows: Stat[], since: string): BingRow[] {
   return [...out].map(([key, x]) => ({ key, clicks: x.clicks, impressions: x.impressions, position: x.at ? x.weight / x.at : null })).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
 }
 
-export async function syncBing(w: Website): Promise<string | { skipped: string }> {
+export async function syncBing(w: Website, log: (m: string) => unknown = () => {}): Promise<string | { skipped: string }> {
   if (!(await getSetting("bingKey"))) return { skipped: "Bing Webmaster Tools is not connected" };
   const site = bingSiteFor(w.domain, await sites());
   if (!site?.IsVerified) return { skipped: `${w.domain} is not verified in Bing Webmaster Tools yet. Choose Import from Google Search Console there` };
@@ -66,6 +66,8 @@ export async function syncBing(w: Website): Promise<string | { skipped: string }
     site: siteUrl, from: days[0]?.date ?? null, through: days.at(-1)?.date ?? null, clicks: days.reduce((a, d) => a + d.clicks, 0), impressions: days.reduce((a, d) => a + d.impressions, 0),
     queries: sumRows(queries ?? [], since).slice(0, 100), pages: sumRows(pages ?? [], since).slice(0, 100), links: (links?.Links ?? []).map((l) => ({ url: l.Url, count: l.Count })).sort((a, b) => b.count - a.count).slice(0, 100),
   };
+  await log(days.length ? `Bing sent ${days.length} day${days.length === 1 ? "" : "s"} of numbers, from ${data.from} to ${data.through}` : "Bing has no numbers for the last month yet");
+  if (data.queries.length) await log(`${data.queries.length} searches and ${data.pages.length} pages with numbers`);
   await db.$transaction([db.research.deleteMany({ where: { websiteId: w.id, kind: BING } }), db.research.create({ data: { websiteId: w.id, kind: BING, input: "", data: data as object } })]);
   return `${data.clicks} clicks and ${data.impressions} impressions in Bing in the last month, and links to ${data.links.length} of your pages`;
 }

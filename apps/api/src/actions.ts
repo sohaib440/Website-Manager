@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpException, NotFoundException, Param, Post, Query, Req, Res } from "@nestjs/common";
-import { AGENTS, autostartState, setAutostart, BING, fixClash, fixLinks, structureView, answerService, chancesFor, getSetting, type AgentId, type MenuLink, type NewPage, addDays, aiLabel, approveChange, checksFor, compareRange, createBackup, db, enqueueChange, enqueueVerify, hashPassword, isDropAdvice, isSetupAdvice, sameAdvice, isLookup, issueChange, rejectChange, publishesItself, restoreBackup, runLookup, searchKeys, SOURCES, startRollback, today, enqueueAgent, ARTICLE_KINDS, listArticles, markPublished, nextGap, previewArticle, articleImage, redrawArticle, prepareArticle, rejectArticle, rewriteArticle, startArticle, type Source } from "@rankpilot/core";
+import { Body, Controller, Delete, Get, HttpException, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
+import { activityDetail, activityLog, AGENTS, autostartState, setAutostart, BING, fixClash, fixLinks, structureView, answerService, chancesFor, getSetting, type AgentId, type MenuLink, type NewPage, addDays, aiLabel, approveChange, checksFor, compareRange, createBackup, db, enqueueChange, afterMerge, checkServer, connectServer, deployOverview, disconnectServer, setAutoDeploy, startDeploy, hashPassword, isDropAdvice, isSetupAdvice, sameAdvice, isLookup, issueChange, rejectChange, publishesItself, restoreBackup, runLookup, searchKeys, SOURCES, startRollback, today, enqueueAgent, ARTICLE_KINDS, listArticles, markPublished, nextGap, previewArticle, articleImage, redrawArticle, prepareArticle, rejectArticle, rewriteArticle, startArticle, type Source } from "@rankpilot/core";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { Credentials, currentSession, userOf } from "./auth.ts";
@@ -43,7 +43,7 @@ export class ActionsController {
   @Post("changes/:id/approve")
   async approve(@Param("id") id: string, @Req() req: Request) {
     const c = await explain(() => approveChange(id, userOf(req).email));
-    await enqueueVerify(id);
+    await afterMerge(id);
     return c;
   }
 
@@ -71,6 +71,31 @@ export class ActionsController {
     await enqueueChange(c.id);
     return c;
   }
+
+  /** What people, agents and RankPilot itself did. Without days, everything that was recorded. */
+  @Get("activity")
+  activity(@Query("site") site?: string, @Query("days") days?: string) { return activityLog(site, days ? parse(z.coerce.number().int().min(1).max(3650), days) : null); }
+
+  @Get("activity/:id")
+  async activityOf(@Param("id") id: string) { const d = await activityDetail(id); if (!d) throw new NotFoundException("No more details were kept for this entry"); return d; }
+
+  /** The servers where the websites run, and what was deployed. */
+  @Get("deployments")
+  async deployments(@Query("site") site?: string) { return deployOverview((await db.website.findMany({ where: site ? { id: site } : {}, select: { id: true } })).map((w) => w.id)); }
+  @Put("servers/:site")
+  async saveServer(@Req() req: Request, @Param("site") site: string, @Body() body: unknown) {
+    adminOnly(req);
+    const b = parse(z.object({ host: z.string().trim().regex(/^[\w.:-]{1,253}$/, "Enter the address of the server, such as 203.0.113.10"), port: z.number().int().min(1).max(65535).default(22), user: z.string().trim().regex(/^[\w.-]{1,64}$/, "Enter the user name on the server, such as root or ubuntu"), path: z.string().trim().max(300), command: z.string().trim().max(300).regex(/^[^\r\n]*$/).default(""), password: z.string().max(500).optional() }), body);
+    return explain(async () => { await connectServer(site, { ...b, password: b.password || undefined }); return { ok: true }; });
+  }
+  @Patch("servers/:site")
+  setServer(@Req() req: Request, @Param("site") site: string, @Body() body: unknown) { adminOnly(req); const b = parse(z.object({ auto: z.boolean() }), body); return explain(async () => { await setAutoDeploy(site, b.auto); return { ok: true }; }); }
+  @Delete("servers/:site")
+  removeServer(@Req() req: Request, @Param("site") site: string) { adminOnly(req); return explain(async () => { await disconnectServer(site); return { ok: true }; }); }
+  @Post("servers/:site/check")
+  checkServerNow(@Param("site") site: string) { return explain(async () => { await checkServer(site); return { ok: true }; }); }
+  @Post("servers/:site/deploy")
+  deployNow(@Req() req: Request, @Param("site") site: string) { adminOnly(req); return explain(async () => { await startDeploy(site); return { ok: true }; }); }
 
   /** Everything RankPilot did for one website in the last 24 hours. */
   @Get("today")

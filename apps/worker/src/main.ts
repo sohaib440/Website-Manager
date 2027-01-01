@@ -1,5 +1,5 @@
 import { DelayedError, Worker } from "bullmq";
-import { checkUptime, db, enqueueAll, enqueueOverdue, HEARTBEAT, isOnline, PREFIX, publishStep, QUEUE, redisConnection, runAgent, runArticle, runChange, runCycle, scheduleNightly, scheduleUptime, scheduleWatch, verifyChange, watchGoogle } from "@rankpilot/core";
+import { checkUptime, db, endCutOffDeploys, enqueueAll, enqueueOverdue, HEARTBEAT, isOnline, PREFIX, publishStep, QUEUE, redisConnection, runAgent, runArticle, runChange, runCycle, runDeploy, scheduleNightly, scheduleUptime, scheduleWatch, verifyChange, watchGoogle } from "@rankpilot/core";
 
 // Runs that were cut off when the worker last stopped can never finish.
 await db.agentRun.updateMany({ where: { status: "running" }, data: { status: "failed", summary: "Interrupted: the worker stopped", finishedAt: new Date() } });
@@ -12,6 +12,8 @@ await db.article.updateMany({ where: { status: "writing" }, data: { status: "fai
 const cutOff = await db.codeChange.findMany({ where: { kind: "tool", status: "failed", error: "Interrupted: the worker stopped" }, select: { id: true } });
 await db.serviceIdea.updateMany({ where: { status: "started", articleId: { in: cutOff.map((c) => c.id) } }, data: { status: "yes" } });
 
+await endCutOffDeploys();
+
 const OFFLINE_RETRY = Number(process.env.OFFLINE_RETRY_MS ?? 5 * 60_000);
 const worker = new Worker(QUEUE, async (job, token) => {
   if (job.name === "nightly") return enqueueAll();
@@ -21,6 +23,7 @@ const worker = new Worker(QUEUE, async (job, token) => {
   if (job.name === "change") return runChange(job.data.changeId);
   if (job.name === "article") return runArticle(job.data.articleId, job.data.imagesOnly);
   if (job.name === "publish") return publishStep(job.data.changeId, job.data.attempt);
+  if (job.name === "deploy") return runDeploy(job.data.websiteId);
   if (job.name === "verify") return verifyChange(job.data.changeId);
   // Without internet every step would fail, so the job waits and tries again until the connection is back.
   if (!(await isOnline())) {

@@ -54,8 +54,15 @@ export async function checkIndex(w: Website, log: (m: string) => unknown): Promi
     }
   }));
   if (!done) throw new Error(problem ?? "Google answered for no page");
+  await log(`Google answered for ${done} pages`);
   if (problem) await log(`Stopped early: ${problem}`);
   const pages = [...known.values()].sort((a, b) => a.url.localeCompare(b.url)), inGoogle = pages.filter((p) => p.state === "in").length;
+  const reasons = new Map<string, number>();
+  for (const p of pages) if (p.state !== "in") reasons.set(p.reason, (reasons.get(p.reason) ?? 0) + 1);
+  for (const [reason, count] of [...reasons].sort((a, b) => b[1] - a[1])) await log(`Not in Google, ${count} pages: ${reason}`);
+  const was = new Map((old?.pages ?? []).map((p) => [p.url, p.state])), lost = pages.filter((p) => p.state !== "in" && was.get(p.url) === "in"), won = pages.filter((p) => p.state === "in" && was.has(p.url) && was.get(p.url) !== "in");
+  if (won.length) await log(`New in Google: ${won.slice(0, 10).map((p) => p.url).join(", ")}`);
+  if (lost.length) await log(`No longer in Google: ${lost.slice(0, 10).map((p) => p.url).join(", ")}`);
   // Days on which only a part was checked would look like a fall, so they are not added to the chart.
   const history = [...(old?.history ?? []).filter((h) => h.date !== today()), ...(pages.length === urls.length ? [{ date: today(), in: inGoogle, checked: pages.length }] : [])].slice(-480);
   const data = { pages, sitemaps, history, total: urls.length, problem } satisfies IndexReport as unknown as Prisma.InputJsonValue;
