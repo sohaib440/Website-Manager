@@ -1,0 +1,3 @@
+ALTER TABLE "AgentRun" ADD COLUMN "ai" TEXT;
+ALTER TABLE "Recommendation" ADD COLUMN "ai" TEXT;
+ALTER TABLE "CodeChange" ADD COLUMN "ai" TEXT;

@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme static {
+  --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
+  --color-bg: #0b0b0d;
+  --color-card: #141416;
+  --color-raised: #1c1c1f;
+  --color-line: #232326;
+  --color-text: #fafafa;
+  --color-muted: #a1a1aa;
+  --color-faint: #85858f;
+  --color-gold: #d4af37; /* text, lines and marks */
+  --color-accent: #d4af37; /* filled buttons with black text, the same in both themes */
+  --color-good: #34c759;
+  --color-warn: #f0a429;
+  --color-bad: #ff6b6b;
+  --color-series: #3987e5;
+  /* The four Search numbers: a line colour, and a filled box with white text that is the same in both themes. */
+  --color-clicks: #549ef0;
+  --color-impressions: #9147d6;
+  --color-ctr: #12a58a;
+  --color-position: #e0701c;
+  --color-clicks-box: #1a66d6;
+  --color-impressions-box: #6b2fb3;
+  --color-ctr-box: #00796b;
+  --color-position-box: #b04c08;
+  /* Groups of rankings, from the top of Google downwards. The best group stands out most from the background. */
+  --color-rank-1: #b7d3f6; --color-rank-2: #86b6ef; --color-rank-3: #5598e7; --color-rank-4: #2a78d6; --color-rank-5: #1c5cab;
+}
+:root { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f7f7f5;
+  --color-card: #ffffff;
+  --color-raised: #efeeea;
+  --color-line: #dddcd6;
+  --color-text: #18181b;
+  --color-muted: #4b4b54;
+  --color-faint: #62626b;
+  --color-gold: #7a5a00;
+  --color-good: #116932;
+  --color-warn: #854d00;
+  --color-bad: #b42318;
+  --color-series: #2a78d6;
+  --color-clicks: #3b8df0;
+  --color-impressions: #6b2fb3;
+  --color-ctr: #009e83;
+  --color-position: #c2560a;
+  --color-rank-1: #0d366b; --color-rank-2: #1c5cab; --color-rank-3: #2a78d6; --color-rank-4: #5598e7; --color-rank-5: #86b6ef;
+}
+body { @apply bg-bg text-text font-sans text-sm antialiased; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+.input { @apply w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm placeholder:text-faint disabled:opacity-50; }
+.table { @apply w-full text-left; }
+.table th { @apply whitespace-nowrap border-b border-line px-4 py-2.5 text-xs font-medium text-faint; }
+.table td { @apply border-b border-line px-4 py-3 align-top; }
+.table tr:last-child td { @apply border-0; }
+.num { @apply text-right tabular-nums; }
+/* Paper is always white, whatever theme is on the screen. */
+@page { margin: 14mm; }
+@media print {
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --color-bg: #ffffff; --color-card: #ffffff; --color-raised: #f3f3f1; --color-line: #d4d4d0; --color-text: #18181b; --color-muted: #3f3f46; --color-faint: #5b5b64;
+    --color-gold: #7a5a00; --color-good: #116932; --color-warn: #854d00; --color-bad: #b42318; --color-series: #2a78d6; --color-clicks: #1a66d6; --color-impressions: #6b2fb3; --color-ctr: #009e83; --color-position: #c2560a;
+    --color-rank-1: #0d366b; --color-rank-2: #1c5cab; --color-rank-3: #2a78d6; --color-rank-4: #5598e7; --color-rank-5: #86b6ef;
+  }
+  main { padding: 0 !important; }
+  /* A chart keeps its size from the screen, so it is scaled to the paper. */
+  .recharts-responsive-container > div { width: 100% !important; height: 100% !important; }
+  .recharts-wrapper, .recharts-surface { width: 100% !important; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* A written page, shown the way a reader sees it */
+.article { line-height: 1.7; overflow-wrap: anywhere; }
+.article > * + * { margin-top: 0.9rem; }
+.article h2 { font-size: 1.25rem; font-weight: 600; margin-top: 2rem; line-height: 1.35; }
+.article h3 { font-size: 1.05rem; font-weight: 600; margin-top: 1.4rem; }
+.article ul { list-style: disc; padding-left: 1.4rem; } .article ol { list-style: decimal; padding-left: 1.4rem; } .article li + li { margin-top: 0.3rem; }
+.article a { text-decoration: underline; text-underline-offset: 3px; } .article strong { font-weight: 600; } .article blockquote { border-left: 3px solid; padding-left: 1rem; opacity: 0.85; }
+.article table { display: block; overflow-x: auto; border-collapse: collapse; } .article th, .article td { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); padding: 0.45rem 0.7rem; text-align: left; vertical-align: top; } .article th { font-weight: 600; }

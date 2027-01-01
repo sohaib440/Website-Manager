@@ -1,0 +1,441 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  role         String    @default("admin") // admin | viewer
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Platform settings. Secret values are encrypted before they are stored.
+model Setting {
+  key    String  @id
+  value  String
+  secret Boolean @default(false)
+}
+
+model GoogleConnection {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  refreshTokenEnc String
+  scopes          String
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  websites        Website[]
+}
+
+model Website {
+  id                 String            @id @default(uuid())
+  name               String
+  domain             String            @unique
+  status             String            @default("active") // active | paused
+  niche              String?
+  country            String?
+  language           String?
+  objective          String?
+  groupName          String?
+  maxPages           Int               @default(200)
+  repo               String?
+  branch             String?
+  framework          String?
+  googleConnectionId String?
+  gscProperty        String?
+  ga4Property        String?
+  adsenseAccount     String?
+  googleAuto         Boolean           @default(true) // match Google properties until the owner chooses
+  repoAuto           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  google             GoogleConnection? @relation(fields: [googleConnectionId], references: [id], onDelete: SetNull)
+  syncStates         SyncState[]
+  searchDaily        SearchDaily[]
+  searchDims         SearchDimDaily[]
+  analytics          AnalyticsDaily[]
+  adsense            AdsenseDaily[]
+  crawls             CrawlRun[]
+  issues             Issue[]
+  runs               AgentRun[]
+  recommendations    Recommendation[]
+  reports            Report[]
+  queryPages         QueryPage[]
+  tracked            TrackedKeyword[]
+  speeds             PageSpeed[]
+  research           Research[]
+  changes            CodeChange[]
+  articles           Article[]
+  servicesCheckedAt  DateTime?
+  competitors        Competitor[]
+  serviceIdeas       ServiceIdea[]
+  pageChecks         PageCheck[]
+}
+
+/// Tracks how complete each source is, so missing data is never shown as zero.
+model SyncState {
+  websiteId     String
+  source        String // gsc | ga4 | adsense
+  status        String // ok | error
+  dataFrom      String?
+  dataThrough   String?
+  lastSuccessAt DateTime?
+  error         String?
+  website       Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, source])
+}
+
+model SearchDaily {
+  websiteId   String
+  date        String
+  clicks      Int
+  impressions Int
+  position    Float
+  website     Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, date])
+}
+
+model SearchDimDaily {
+  id          BigInt  @id @default(autoincrement())
+  websiteId   String
+  date        String
+  kind        String // query | page
+  key         String
+  clicks      Int
+  impressions Int
+  position    Float
+  website     Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, kind, date])
+}
+
+model AnalyticsDaily {
+  websiteId       String
+  date            String
+  sessions        Int
+  users           Int
+  engagedSessions Int
+  keyEvents       Float
+  website         Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, date])
+}
+
+model AdsenseDaily {
+  websiteId   String
+  date        String
+  earnings    Float
+  pageViews   Int
+  impressions Int
+  clicks      Int
+  currency    String
+  website     Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, date])
+}
+
+model CrawlRun {
+  id        String      @id @default(uuid())
+  websiteId String
+  status    String // completed | failed
+  truncated Boolean     @default(false)
+  error     String?
+  info      Json?
+  createdAt DateTime    @default(now())
+  website   Website     @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  pages     CrawlPage[]
+
+  @@index([websiteId, createdAt])
+}
+
+model CrawlPage {
+  id          String   @id @default(uuid())
+  crawlId     String
+  url         String
+  status      Int
+  title       String?
+  description String?
+  words       Int
+  responseMs  Int
+  data        Json
+  crawl       CrawlRun @relation(fields: [crawlId], references: [id], onDelete: Cascade)
+
+  @@index([crawlId])
+}
+
+model Issue {
+  id         String    @id @default(uuid())
+  websiteId  String
+  type       String
+  url        String
+  severity   String // critical | high | medium | low
+  title      String
+  evidence   String
+  fix        String
+  status     String    @default("open") // open | resolved | ignored
+  firstSeen  DateTime  @default(now())
+  lastSeen   DateTime  @default(now())
+  resolvedAt DateTime?
+  website    Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, type, url])
+  @@index([status, severity])
+}
+
+model AgentRun {
+  id           String     @id @default(uuid())
+  websiteId    String
+  cycleId      String
+  ai           String?
+  agent        String
+  status       String // running | completed | failed | skipped
+  summary      String?
+  model        String?
+  inputTokens  Int        @default(0)
+  outputTokens Int        @default(0)
+  costUsd      Float      @default(0)
+  startedAt    DateTime   @default(now())
+  finishedAt   DateTime?
+  website      Website    @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  logs         AgentLog[]
+
+  @@index([websiteId, startedAt])
+}
+
+model AgentLog {
+  id      BigInt   @id @default(autoincrement())
+  runId   String
+  ts      DateTime @default(now())
+  level   String
+  message String
+  run     AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+}
+
+model Recommendation {
+  id        String    @id @default(uuid())
+  websiteId String
+  ai        String?
+  title     String
+  category  String
+  problem   String
+  evidence  String
+  action    String
+  url       String?
+  impact    String
+  risk      String
+  status    String    @default("proposed") // proposed | accepted | rejected | done
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+  website   Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+}
+
+model Report {
+  id        String   @id @default(uuid())
+  websiteId String
+  date      String
+  content   Json
+  createdAt DateTime @default(now())
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, date])
+}
+
+/// Which page Google shows for which query, over the last 28 complete days.
+model QueryPage {
+  id          BigInt  @id @default(autoincrement())
+  websiteId   String
+  query       String
+  page        String
+  clicks      Int
+  impressions Int
+  position    Float
+  website     Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, query])
+}
+
+model TrackedKeyword {
+  websiteId String
+  keyword   String
+  createdAt DateTime @default(now())
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@id([websiteId, keyword])
+}
+
+model PageSpeed {
+  id        String   @id @default(uuid())
+  websiteId String
+  url       String
+  score     Int
+  lab       Json
+  field     Json?
+  audits    Json
+  createdAt DateTime @default(now())
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
+}
+
+/// Saved results of paid lookups, so opening a page never costs money.
+model Research {
+  id        String   @id @default(uuid())
+  websiteId String
+  kind      String
+  input     String
+  data      Json
+  costUsd   Float    @default(0)
+  createdAt DateTime @default(now())
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, kind, createdAt])
+}
+
+model CodeChange {
+  id           String    @id @default(uuid())
+  websiteId    String
+  kind         String    @default("fix") // fix | rollback
+  ai           String?
+  title        String
+  reason       String
+  issueType    String?
+  url          String?
+  revertsId    String?
+  status       String    @default("preparing") // preparing | pending | merged | rejected | failed
+  risk         String    @default("medium")
+  summary      String?
+  edits        Json      @default("[]")
+  repo         String?
+  baseBranch   String?
+  branch       String?
+  headSha      String?
+  prNumber     Int?
+  prUrl        String?
+  mergeSha     String?
+  health       String? // ok | problem
+  healthDetail String?
+  error        String?
+  createdAt    DateTime  @default(now())
+  decidedAt    DateTime?
+  decidedBy    String?
+  website      Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+}
+
+model AuditLog {
+  id     BigInt   @id @default(autoincrement())
+  ts     DateTime @default(now())
+  user   String
+  action String
+  target String
+
+  @@index([ts])
+}
+
+/// A page written by the Article Writer. When a repository is connected, changeId points at the code change that publishes it.
+model Article {
+  id          String    @id @default(uuid())
+  websiteId   String
+  kind        String    @default("article") // pillar | article | how-to | comparison | landing | improve
+  topic       String
+  keyword     String?
+  page        String? // the existing page, for improve
+  points      Json      @default("[]")
+  notes       String? // what the owner asked to change
+  reason      String? // why RankPilot chose this page
+  status      String    @default("writing") // writing | ready | failed | rejected | published
+  stage       String?
+  url         String?
+  plan        Json?
+  draft       Json?
+  checks      Json      @default("[]")
+  ai          String?
+  error       String?
+  changeId    String?
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+  website     Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+}
+
+/// One of the ten websites Google shows highest for what the owner offers. Its menu and sitemap are read every day.
+model Competitor {
+  id          String    @id @default(uuid())
+  websiteId   String
+  domain      String
+  rank        Int
+  position    Int
+  url         String
+  title       String
+  searches    Json      @default("[]")
+  links       Json      @default("[]")
+  known       Json      @default("[]") // addresses seen before, so new pages stand out
+  sitemapRead Boolean   @default(false)
+  newPages    Json      @default("[]")
+  error       String?
+  foundAt     DateTime  @default(now())
+  checkedAt   DateTime?
+  website     Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, domain])
+}
+
+/// A service competitors offer and the owner's website does not. Only the owner knows if they offer it.
+model ServiceIdea {
+  id        String    @id @default(uuid())
+  websiteId String
+  name      String
+  search    String
+  text      String
+  needs     String // page | tool | business
+  points    Json      @default("[]")
+  seenOn    Json      @default("[]")
+  status    String    @default("asked") // asked | yes | no | started | stuck
+  articleId String? // the article, or the code change that builds the tool
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+  website   Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+}
+
+/// What an AI thought of the text of one page. The measurable rules are worked out again from each crawl.
+model PageCheck {
+  id        String   @id @default(uuid())
+  websiteId String
+  path      String // without the slash at the end; empty for the home page
+  url       String
+  title     String?
+  words     Int
+  score     Int // 0 to 100
+  parts     Json
+  keyword   String // the search this page answers
+  verdict   String
+  problems  Json     @default("[]")
+  missing   Json     @default("[]")
+  ai        String?
+  checkedAt DateTime @default(now())
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, path])
+}
