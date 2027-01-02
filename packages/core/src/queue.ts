@@ -48,7 +48,7 @@ export const enqueuePublish = (changeId: string, attempt = 1) => getQueue().add(
 export const NIGHTLY_CRON = process.env.NIGHTLY_CRON || "0 1 * * *";
 export async function scheduleNightly() {
   const hour = await getSetting("nightlyHour");
-  await getQueue().upsertJobScheduler("nightly", { pattern: hour === null ? NIGHTLY_CRON : `0 ${Number(hour)} * * *`, tz: TIMEZONE }, { name: "nightly", opts: { removeOnComplete: true, removeOnFail: true } });
+  return getQueue().upsertJobScheduler("nightly", { pattern: hour === null ? NIGHTLY_CRON : `0 ${Number(hour)} * * *`, tz: TIMEZONE }, { name: "nightly", opts: { removeOnComplete: true, removeOnFail: true } });
 }
 export const WATCH_EVERY = Number(process.env.WATCH_GOOGLE_MS ?? 30 * 60_000);
 /** Google cannot announce new Search Console data, so RankPilot asks regularly. */
@@ -57,9 +57,13 @@ export const scheduleWatch = () => getQueue().upsertJobScheduler("watch-google",
 /** Opens every home page regularly, to notice when a website is down. */
 export const scheduleUptime = () => getQueue().upsertJobScheduler("watch-uptime", { every: Number(process.env.WATCH_UPTIME_MS ?? 5 * 60_000) }, { name: "watch-uptime", opts: { removeOnComplete: true, removeOnFail: true } });
 
+/** The daily check runs once in 24 hours, so the last one was due a day before the next. */
+export const lastPlanned = (next: number | null, now = Date.now()) => new Date(next !== null && next > now ? next - 24 * 3600_000 : now - 24 * 3600_000);
+
 /** Catches up after the computer was off during the nightly run. Only full checks count, not the small Google updates in between. */
 export async function enqueueOverdue() {
-  const since = new Date(Date.now() - 24 * 3600_000);
+  // A check in the afternoon does not replace the one of the night, so the last planned time counts and not the last 24 hours.
+  const next = (await getQueue().getJobScheduler("nightly"))?.next, since = lastPlanned(next ?? null);
   for (const w of await db.website.findMany({ where: { status: "active", runs: { none: { agent: "crawler", startedAt: { gte: since } } } }, select: { id: true } })) await enqueueCycle(w.id);
 }
 export async function enqueueAll() {

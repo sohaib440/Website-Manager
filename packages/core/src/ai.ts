@@ -37,6 +37,13 @@ export const DEFAULT_LIMIT = 2_000_000;
 
 const load = async (): Promise<Record<string, Config>> => JSON.parse((await getSetting("aiProviders")) ?? "{}");
 const save = (c: Record<string, Config>) => setSetting("aiProviders", JSON.stringify(c));
+/** AIs without credit, with the time they said so. They get no work for a day, and then one new chance. */
+const empty = async (): Promise<Record<string, number>> => JSON.parse((await getSetting("aiEmpty")) ?? "{}");
+async function markEmpty(id: string, is: boolean) {
+  const e = await empty(); if (!is && !(id in e)) return;
+  if (is) e[id] = Date.now(); else delete e[id];
+  await setSetting("aiEmpty", JSON.stringify(e));
+}
 const fresh = (id: string): Config => ({ growth: id !== "codex", developer: id !== "openai", limit: DEFAULT_LIMIT });
 const keyFor = async (id: string, c: Record<string, Config>) => (id === "claude" ? await getSetting("anthropicApiKey") : c[PROVIDERS[id].shares ?? id]?.key) || null;
 
@@ -47,15 +54,17 @@ async function tokensThisMonth(): Promise<Map<string, number>> {
 }
 
 export async function listProviders() {
-  const [c, used] = await Promise.all([load(), tokensThisMonth()]);
+  const [c, used, none] = await Promise.all([load(), tokensThisMonth(), empty()]);
   return Promise.all(Object.entries(PROVIDERS).map(async ([id, p]) => {
     const cfg = c[id] ?? fresh(id);
     const connected = !!(await keyFor(id, c)) && (id === "claude" || !!c[id]);
-    return { id, label: p.label, by: p.by, keyUrl: p.keyUrl, note: p.note ?? null, shares: p.shares ?? null, connected, model: id === "claude" ? (await getSetting("aiModel")) ?? DEFAULT_MODEL : cfg.model ?? null, jobs: jobsOf(cfg), limit: cfg.limit, used: used.get(id) ?? 0 };
+    return { id, label: p.label, by: p.by, keyUrl: p.keyUrl, note: p.note ?? null, shares: p.shares ?? null, connected, noCredit: id in none, resting: Date.now() - (none[id] ?? 0) < 23 * 3600_000, model: id === "claude" ? (await getSetting("aiModel")) ?? DEFAULT_MODEL : cfg.model ?? null, jobs: jobsOf(cfg), limit: cfg.limit, used: used.get(id) ?? 0 };
   }));
 }
 /** The connected AIs that may do a job. */
-export const aisFor = async (job: Job) => (await listProviders()).filter((p) => p.connected && p.jobs[job]);
+export const aisFor = async (job: Job) => withCredit((await listProviders()).filter((p) => p.connected && p.jobs[job]));
+/** When all of them are empty they stay in the list, so the owner reads the real reason. */
+export const withCredit = <T extends { resting: boolean }>(list: T[]): T[] => { const able = list.filter((p) => !p.resting); return able.length ? able : list; };
 export const aiLabel = (id: string | null) => (id && PROVIDERS[id]?.label) || null;
 
 const NOT_TEXT = /embed|voxtral|image|audio|tts|whisper|realtime|moderation|transcri|video|dall-e|sora|imagen|veo|lyria|banana|ocr|guard|speech|live|rerank|robotics|computer-use|:batch|:tee/i;
@@ -158,6 +167,7 @@ export async function askAI<T extends z.ZodType>(id: string, schema: T, system: 
         break;
       } catch (e) {
         const problem = errorText(e);
+        if (/ error 402:/.test(problem)) await markEmpty(id, true);
         if (/ error 402:/.test(problem)) return { skipped: `${p.label} has no credit. Add credit to your ${p.by} account, then click Test in AI Model Settings` };
         // A backup model that this account may not use is simply passed over.
         if (last || !(isBusy(problem) || (i > 0 && / error (400|403|404):/.test(problem)))) throw new AnalysisError(problem, usage);
@@ -165,6 +175,7 @@ export async function askAI<T extends z.ZodType>(id: string, schema: T, system: 
       }
     }
     if (!r) throw new AnalysisError(`${p.label} did not answer`, usage);
+    await markEmpty(id, false);
     usage.inputTokens += r.input; usage.outputTokens += r.output;
     if (!r.complete) throw new AnalysisError(`${p.label} returned no usable answer (${r.stop ?? "unknown reason"})`, usage);
     try { return { value: schema.parse(readJson(r.text)), usage }; } catch { /* ask once more */ }
@@ -177,7 +188,7 @@ export const analyzeWebsite = (ai: string, data: unknown) => askAI(ai, AnalysisS
 /** Any connected AI can do this small job, so the next one is asked if the first cannot. */
 export async function profileWebsite(data: unknown): Promise<Answer<z.infer<typeof ProfileSchema>>> {
   let last: Answer<z.infer<typeof ProfileSchema>> = { skipped: "No AI is connected in AI Model Settings" }, error: unknown;
-  for (const p of (await listProviders()).filter((x) => x.connected).slice(0, 3)) {
+  for (const p of (await listProviders()).filter((x) => x.connected && !x.resting).slice(0, 3)) {
     try { last = await askAI(p.id, ProfileSchema, PROFILER, `<website_pages>\n${JSON.stringify(data)}\n</website_pages>\n\nDescribe this website.`, "low"); error = undefined; if ("value" in last) return last; } catch (e) { error = e; }
   }
   if (error) throw error;

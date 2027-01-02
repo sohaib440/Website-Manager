@@ -7,7 +7,7 @@ import { testPhotos } from "./photos.ts";
 import { serpAccount } from "./serp.ts";
 import { getSetting } from "./settings.ts";
 
-export const TOOLS = ["search-console", "analytics", "adsense", "github", "pagespeed", "serpapi", "pexels", "bing", "dataforseo"] as const;
+export const TOOLS = ["search-console", "analytics", "adsense", "github", "pagespeed", "serpapi", "pixabay", "pexels", "bing", "dataforseo"] as const;
 export type ToolId = (typeof TOOLS)[number];
 
 const GOOGLE = { "search-console": ["gscProperty", "gsc", "Search Console"], analytics: ["ga4Property", "ga4", "Google Analytics"], adsense: ["adsenseAccount", "adsense", "AdSense"] } as const;
@@ -24,7 +24,7 @@ export async function testTool(id: ToolId): Promise<string> {
     const { left, perMonth } = await serpAccount();
     return `Working. ${left}${perMonth ? ` of ${perMonth}` : ""} searches left this month`;
   }
-  if (id === "pexels") return testPhotos();
+  if (id === "pexels" || id === "pixabay") return testPhotos(id);
   if (id === "bing") return testBing();
   if (id === "dataforseo") {
     const [login, password] = await Promise.all([getSetting("dataforseoLogin"), getSetting("dataforseoPassword")]);

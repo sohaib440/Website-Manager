@@ -14,6 +14,8 @@ export * from "./serp.ts";
 export * from "./gaps.ts";
 export * from "./keywords.ts";
 export * from "./keyword-map.ts";
+export * from "./placement.ts";
+export * from "./results.ts";
 export * from "./volume.ts";
 export * from "./articles.ts";
 export * from "./improve.ts";

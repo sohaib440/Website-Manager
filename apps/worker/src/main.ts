@@ -1,5 +1,5 @@
 import { DelayedError, Worker } from "bullmq";
-import { checkUptime, db, endCutOffDeploys, enqueueAll, enqueueOverdue, HEARTBEAT, isOnline, PREFIX, publishStep, QUEUE, redisConnection, runAgent, runArticle, runChange, runCycle, runDeploy, scheduleNightly, scheduleUptime, scheduleWatch, verifyChange, watchGoogle } from "@rankpilot/core";
+import { checkLive, checkUptime, db, endCutOffDeploys, enqueueAll, enqueueOverdue, HEARTBEAT, isOnline, PREFIX, publishStep, QUEUE, redisConnection, runAgent, runArticle, runChange, runCycle, runDeploy, scheduleNightly, scheduleUptime, scheduleWatch, verifyChange, watchGoogle } from "@rankpilot/core";
 
 // Runs that were cut off when the worker last stopped can never finish.
 await db.agentRun.updateMany({ where: { status: "running" }, data: { status: "failed", summary: "Interrupted: the worker stopped", finishedAt: new Date() } });
@@ -24,7 +24,7 @@ const worker = new Worker(QUEUE, async (job, token) => {
   if (job.name === "article") return runArticle(job.data.articleId, job.data.imagesOnly);
   if (job.name === "publish") return publishStep(job.data.changeId, job.data.attempt);
   if (job.name === "deploy") return runDeploy(job.data.websiteId);
-  if (job.name === "verify") return verifyChange(job.data.changeId);
+  if (job.name === "verify") { await verifyChange(job.data.changeId); const c = await db.codeChange.findUnique({ where: { id: job.data.changeId }, select: { websiteId: true } }); if (c) await checkLive(c.websiteId); return; }
   // Without internet every step would fail, so the job waits and tries again until the connection is back.
   if (!(await isOnline())) {
     console.log("No internet connection. The website check will try again soon.");

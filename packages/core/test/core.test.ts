@@ -31,7 +31,11 @@ import { cleanEnv, forbiddenIn, headingProblem, pageLinks, onlyChange, typeError
 import { closestPages, outline, pickKeywords, validGaps } from "../src/gaps.ts";
 import { googlePlace } from "../src/serp.ts";
 import sharp from "sharp";
-import { contactSheet, isWide, shrink } from "../src/photos.ts";
+import { withCredit } from "../src/ai.ts";
+import { codeChanges, inOrder, outcomeOf, periods, seenOn, wordChanges } from "../src/results.ts";
+import { canFix, groupSearches, settle, stillTrue, verdictOf, type Placed } from "../src/placement.ts";
+import { lastPlanned } from "../src/queue.ts";
+import { contactSheet, fromPixabay, isWide, shrink } from "../src/photos.ts";
 import { contrastWithWhite, drawInfographic, parseColor, usableColor, wrap } from "../src/graphics.ts";
 import { fillPage } from "../src/preview.ts";
 import { checkDraft, cleanHtml, copiedFrom, draftHtml, tidy, type Draft } from "../src/articles.ts";
@@ -235,6 +239,43 @@ test("written pages keep only safe text and real links", () => {
   assert.equal(html, '<h3>A</h3><p>Hi <a href="/a">one</a> again two</p><p>in</p><p>loose</p>');
   assert.equal(copiedFrom("we say one two three four five six seven eight nine ten here", ["x one two three four five six seven eight nine ten y"]).length, 1);
   assert.equal(copiedFrom("completely different words in this text that nobody else has written before", ["x one two three four five six seven eight nine ten y"]).length, 0);
+});
+test("every search is compared with the page that should answer it", () => {
+  const u = (p: string) => "https://me.com" + p, row = (query: string, page: string, impressions: number, position = 10) => ({ query, page: u(page), clicks: 0, impressions, position });
+  const [a, b] = groupSearches([row("cctv price", "/cctv", 20), row("price cctv", "/cctv", 10, 40), row("cctv price", "/blog", 12), row("site:me.com", "/", 99), row("erp", "/erp/", 5)]);
+  assert.deepEqual([a.keyword, a.impressions, a.pages.map((p) => p.path), a.pages[0].position], ["cctv price", 42, ["/cctv", "/blog"], 20]);
+  const live = new Set(["/cctv", "/blog", "/erp", ""]), yes = (best: string | null) => ({ best, fits: true });
+  assert.equal(verdictOf(a, yes("/cctv"), live), "split");
+  assert.equal(verdictOf(a, yes("/blog"), live), "wrong");
+  assert.equal(verdictOf({ ...a, keyword: "cctv near me" }, yes("/cctv"), live), "right");
+  assert.equal(verdictOf(b, yes("/erp"), live), "right");
+  assert.equal(verdictOf(b, yes(null), live), "none");
+  assert.equal(verdictOf(b, yes("/blog"), new Set(["/blog"])), "gone");
+  assert.equal(verdictOf(b, { best: null, fits: false }, live), "other");
+  assert.equal(canFix({ verdict: "gone", best: "/blog" }), false);
+  assert.deepEqual([settle("/a", "/b", false, true), settle("/a", "/b", true, true), settle("/a", "/b", false, false), settle("/a", null, false, true)], ["/a", "/b", "/b", null]);
+  const old = { ...b, best: "/erp", fits: true, why: "", at: new Date().toISOString(), shown: "/erp" } as Placed;
+  assert.ok(stillTrue(old, b, live));
+  assert.ok(!stillTrue({ ...old, shown: "/cctv" }, b, live) && !stillTrue(old, b, new Set(["/cctv"])) && !stillTrue({ ...old, at: "2026-01-01" }, b, live) && !stillTrue(undefined, b, live));
+});
+test("an AI without credit gets no work, unless there is no other", () => {
+  const ais = [{ id: "a", resting: true }, { id: "b", resting: false }];
+  assert.deepEqual(withCredit(ais).map((x) => x.id), ["b"]);
+  assert.equal(withCredit([ais[0]]).length, 1);
+});
+test("a missed night is noticed, also after a check in the afternoon", () => {
+  const now = Date.parse("2027-01-02T05:00:00Z"), next = Date.parse("2027-01-02T20:00:00Z");
+  assert.equal(lastPlanned(next, now).toISOString(), "2027-01-01T20:00:00.000Z");
+  assert.ok(new Date("2027-01-01T12:48:00Z") < lastPlanned(next, now));
+  assert.equal(lastPlanned(null, now).toISOString(), "2027-01-01T05:00:00.000Z");
+});
+test("Pixabay photos get their real size, and AI pictures are left out", () => {
+  const hit = { id: 7, pageURL: "https://pixabay.com/photos/x-7/", tags: "desk, office", largeImageURL: "https://pixabay.com/get/a_1280.jpg", imageWidth: 4000, imageHeight: 2250, user: "Ann" };
+  const [p, ...rest] = fromPixabay([hit, { ...hit, id: 8, isAiGenerated: true }, { ...hit, id: 9, imageWidth: 0 }]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([p.width, p.height, p.source.id, p.source.by], [1280, 720, "pixabay-7", "Ann"]);
+  assert.ok(isWide(p));
+  assert.equal(isWide(fromPixabay([{ ...hit, imageWidth: 3000, imageHeight: 4000 }])[0]), false);
 });
 const draft: Draft = { title: 'Invoice "basics" & more', h1: "Main", description: "It's `short`", intro: "<p>Pay ${me} `now` {x}</p>", sections: [{ heading: "Part <1>", html: '<ul><li>a <a href="/b">link</a></li><li><strong>b</strong></li></ul><table><tr><th>X</th><th>Y</th></tr><tr><td>1</td><td>2</td></tr></table>' }], faqs: [{ q: "Why?", a: "Because </script>" }], facts: [], examples: [], words: 9 };
 test("a page fits into TypeScript, Markdown, HTML and JSX files", async () => {
@@ -585,4 +626,19 @@ test("the activity log uses plain words, joins repeats and never keeps a value",
   assert.deepEqual(r.map((x) => [x.by, x.action, x.count]), [["person", "Changed settings", 3], ["agent", "Changed settings", 1], ["person", "Tested an AI", 1], ["agent", "Changed settings", 1], ["person", "Changed settings", 1]]);
   assert.equal(r[0].since.getUTCMinutes(), 20);
   assert.deepEqual(joinRepeats([50, 30, 1].map((m) => ({ ...e(m, "agent"), state: "failed" as const, detail: "No credit" }))).map((x) => x.count), [3]);
+});
+
+test("the results page knows what changed, whether it is live, and what it did", () => {
+  const e = [{ path: "page.tsx", old_text: '<h1 className="text-xl font-bold">Old invoice maker</h1>', new_text: '<h1 className="text-xl font-bold">Online Invoice Maker & Free Generator</h1>\n<p>Create an invoice in one minute.</p>' }];
+  const w = wordChanges(e);
+  assert.deepEqual(w, { before: ["Old invoice maker"], after: ["Online Invoice Maker & Free Generator", "Create an invoice in one minute."] });
+  assert.equal(seenOn("<h1>Online Invoice Maker &amp; Free Generator</h1><p>Create an <b>invoice</b> in one minute.</p>", w.after), "yes");
+  assert.equal(seenOn("<h1>Old invoice maker</h1>", w.after), "no");
+  assert.equal(seenOn("<h1>x</h1>", []), "unknown");
+  assert.deepEqual(inOrder(["unknown", "yes", "unknown", "no", "unknown"]), ["yes", "yes", "unknown", "no", "no"]);
+  assert.deepEqual(codeChanges([{ path: "a.tsx", old_text: "<h3>\n{x.title}", new_text: "<h2>\n{x.title}" }]), { before: ["<h3>"], after: ["<h2>"] });
+  assert.equal(periods("2026-12-28", "2026-12-31", "2026-01-01").after, null);
+  assert.deepEqual(periods("2026-12-10", "2026-12-20", "2026-01-01"), { before: { from: "2026-11-30", to: "2026-12-09" }, after: { from: "2026-12-11", to: "2026-12-20" }, days: 10 });
+  const n = (clicks: number, impressions: number, position: number) => ({ clicks, impressions, position });
+  assert.deepEqual([outcomeOf(n(20, 900, 12), n(35, 950, 11)), outcomeOf(n(30, 900, 9), n(15, 800, 13)), outcomeOf(n(0, 5, 9), n(1, 8, 4)), outcomeOf(n(0, 300, 40), n(0, 310, 40.5)), outcomeOf(n(0, 300, 40), n(0, 500, 31))], ["better", "worse", "little", "same", "better"]);
 });

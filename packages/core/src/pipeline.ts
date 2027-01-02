@@ -16,6 +16,8 @@ import { findGaps, pathOf } from "./gaps.ts";
 import { checkIndex } from "./indexing.ts";
 import { planKeywords } from "./keywords.ts";
 import { buildKeywordMap } from "./keyword-map.ts";
+import { checkPlacement } from "./placement.ts";
+import { checkLive } from "./results.ts";
 import { syncBing } from "./bing.ts";
 import { checkContent } from "./content.ts";
 import { improvePages } from "./improve.ts";
@@ -173,6 +175,7 @@ async function checkSite(w: Website, cycleId: string): Promise<{ site: Website |
     step(w.id, cycleId, "seo", async () => {
       if (!crawl) return { skipped: "The crawl failed, so existing issues were left unchanged" };
       const r = await recordFindings(w.id, crawl);
+      await checkLive(w.id).catch((e) => console.error("Approved changes were not looked for on the website:", errorText(e)));
       return `${r.found} issues present: ${r.created} new, ${r.resolved} fixed since the last crawl`;
     }),
   ]);
@@ -236,8 +239,11 @@ const keywordStep = (site: Website, cycleId: string, force = false) => step(site
   try { plan = await planKeywords(site, log, force); } catch (e) { problem = e; }
   const map = await buildKeywordMap(site, log);
   await log(map);
+  const place = await checkPlacement(site, log).catch(async (e) => { await log(`The check for the right page stopped: ${errorText(e)}`); return null; });
   if (problem) throw problem;
-  return plan && "summary" in plan ? { ...plan, summary: `${plan.summary}. ${map}` } : map;
+  const chosen = plan && "summary" in plan ? plan : null, a = chosen?.usage, b = place?.usage;
+  const usage = a && b ? { ...b, inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, costUsd: a.costUsd + b.costUsd } : a ?? b;
+  return { summary: [chosen?.summary, map, place?.summary].filter(Boolean).join(". "), usage };
 });
 const competitorStep = (site: Website, cycleId: string, force = false) => step(site.id, cycleId, "competitors", (log) => checkCompetitors(site, log, force));
 const indexStep = (site: Website, cycleId: string) => step(site.id, cycleId, "index", (log) => checkIndex(site, log));

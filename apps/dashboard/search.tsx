@@ -1,7 +1,7 @@
 "use client";
 import { AlertTriangle, ArrowDown, ArrowUp, Check } from "lucide-react";
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { day, num, type Comparison } from "@/lib";
 import { axisDate, groupDays, span, type By } from "@/period";
 import { cx } from "@/ui";
@@ -41,13 +41,13 @@ export function Delta({ metric, now, before, plain }: { plain?: boolean; metric:
 
 const ORDER = Object.keys(METRICS) as Metric[];
 /** Which numbers are on the chart. At least one always stays on. */
-export function useMetrics() {
-  const [on, setOn] = useState<Metric[]>(["clicks", "impressions"]);
+export function useMetrics(start: Metric[] = ["clicks", "impressions"]) {
+  const [on, setOn] = useState<Metric[]>(start);
   return { on, toggle: (m: Metric) => setOn((was) => (was.includes(m) ? (was.length > 1 ? was.filter((x) => x !== m) : was) : ORDER.filter((x) => x === m || was.includes(x)))) };
 }
 
 /** Coloured boxes like the ones in Search Console. A click adds or removes that line. */
-export function MetricBoxes({ s, metrics, className }: { s: Search; metrics: ReturnType<typeof useMetrics>; className?: string }) {
+export function MetricBoxes({ s, metrics, className }: { s: Pick<Search, "current" | "previous">; metrics: ReturnType<typeof useMetrics>; className?: string }) {
   return ORDER.map((k) => { const on = metrics.on.includes(k), v = s.current[k]; return <button key={k} type="button" aria-pressed={on} title={`${METRICS[k].help}. Click to ${on ? "hide" : "show"} it on the chart`} onClick={() => metrics.toggle(k)} style={on ? { background: `var(--color-${k}-box)` } : undefined} className={cx("p-4 text-left transition-colors", on ? "text-white" : "hover:bg-raised/50", className)}>
     <span className={cx("flex items-center gap-2 text-xs", !on && "text-muted")}><span aria-hidden className={cx("grid size-4 shrink-0 place-items-center rounded border", on ? "border-white" : "border-faint")}>{on && <Check size={12} strokeWidth={3} />}</span>{METRICS[k].label}</span>
     <span className={cx("mt-1.5 block text-2xl font-semibold", v === null && !on && "text-faint")}>{v === null ? "No data" : METRICS[k].format(v)}</span>
@@ -56,7 +56,7 @@ export function MetricBoxes({ s, metrics, className }: { s: Search; metrics: Ret
 }
 
 interface Row extends Partial<Record<Metric | `${Metric}Before`, number | null>> { date: string; label: string; prevLabel: string | null }
-export function chartRows(s: Search, by: By): Row[] {
+export function chartRows(s: Pick<Search, "daily">, by: By): Row[] {
   const groups = groupDays(s.daily, by), first = new Map(s.daily.flatMap((d) => (d.previous ? [[d.previous.date, d.date] as const] : [])));
   // Earlier days join the group of the day they are compared with.
   const earlier = groupDays(s.daily.flatMap((d) => (d.previous ? [d.previous] : [])), by, (d) => first.get(d.date)!);
@@ -65,8 +65,8 @@ export function chartRows(s: Search, by: By): Row[] {
 
 const Mark = ({ m, dashed }: { m: Metric; dashed?: boolean }) => <svg width="16" height="4" aria-hidden className="shrink-0"><path d="M0 2h16" stroke={`var(--color-${m})`} strokeWidth="2" strokeDasharray={dashed ? "4 3" : undefined} /></svg>;
 /** The Search Console chart: every number has its own scale, so only the shapes can be compared. With one or two lines the scales are shown at the sides. */
-export function PerformanceChart({ s, on, by, className }: { s: Search; on: Metric[]; by: By; className: string }) {
-  const [compare, setCompare] = useState(false);
+export function PerformanceChart({ s, on, by, className, compared = false, areas = [], marks = [] }: { s: Pick<Search, "daily" | "period" | "previous">; on: Metric[]; by: By; className: string; compared?: boolean; /** Coloured spans of days. */ areas?: { from: string; to: string; color: string }[]; /** Days with something to point at, and what it was. */ marks?: { date: string; text: string[] }[] }) {
+  const [compare, setCompare] = useState(compared);
   const data = chartRows(s, by), both = compare && !!s.previous;
   const side = (m: Metric) => (on.length > 2 ? null : on[0] === m ? "left" : on[1] === m ? "right" : null);
   const show = (m: Metric, n?: number | null) => (n == null ? "None" : METRICS[m].format(n));
@@ -78,11 +78,13 @@ export function PerformanceChart({ s, on, by, className }: { s: Search; on: Metr
     </div>
     <div className="flex justify-between text-xs text-muted">{on.length <= 2 ? on.map((m) => <span key={m} className="flex items-center gap-1.5"><Mark m={m} />{METRICS[m].label}</span>) : <span className="flex flex-wrap gap-x-4 gap-y-1">{on.map((m) => <span key={m} className="flex items-center gap-1.5"><Mark m={m} />{METRICS[m].label}</span>)}</span>}</div>
     <div className={cx("mt-1", className)} role="img" aria-label={`${on.map((m) => METRICS[m].label).join(", ")} per ${by}, ${span(s.period.from, s.period.to)}`}><ResponsiveContainer><LineChart data={data} margin={{ left: on.length > 2 ? 12 : 0, right: on.length === 2 ? 0 : 16, top: 8 }}>
+      {areas.map((a) => <ReferenceArea key={a.from} yAxisId={on[0]} x1={a.from} x2={a.to} fill={a.color} fillOpacity={0.14} ifOverflow="hidden" />)}
       <CartesianGrid vertical={false} stroke="var(--color-line)" yAxisId={on[0]} />
       <XAxis dataKey="date" tickFormatter={axisDate(by, s.daily.length > 200)} tick={{ fill: "var(--color-faint)", fontSize: 11 }} tickLine={false} axisLine={{ stroke: "var(--color-line)" }} minTickGap={48} />
       {on.map((m) => <YAxis key={m} yAxisId={m} hide={!side(m)} orientation={side(m) ?? "left"} reversed={m === "position"} domain={m === "position" ? [1, "auto"] : [0, "auto"]} allowDecimals={m === "ctr"} tickFormatter={(n: number) => (m === "position" ? num(n) : METRICS[m].format(n))} tick={{ fill: "var(--color-faint)", fontSize: 11 }} tickLine={false} axisLine={false} width={52} />)}
-      <Tooltip isAnimationActive={false} cursor={{ stroke: "var(--color-faint)" }} content={({ active, payload }) => { const r = active && (payload?.[0]?.payload as Row | undefined); return r ? <div className="rounded-lg border border-line bg-raised px-3 py-2 text-xs shadow-xl"><p className="mb-1.5 text-muted">{r.label}</p>{on.map((m) => <p key={m} className="flex items-center gap-2 py-0.5"><Mark m={m} /><span className="flex-1 pr-4">{METRICS[m].label}</span><b className="font-semibold tabular-nums">{show(m, r[m])}</b></p>)}{both && r.prevLabel && <><p className="mb-1 mt-2 text-muted">{r.prevLabel}</p>{on.map((m) => <p key={m} className="flex items-center gap-2 py-0.5 text-muted"><Mark m={m} dashed /><span className="flex-1 pr-4">{METRICS[m].label}</span><span className="tabular-nums">{show(m, r[`${m}Before`])}</span></p>)}</>}</div> : null; }} />
+      <Tooltip isAnimationActive={false} cursor={{ stroke: "var(--color-faint)" }} content={({ active, payload }) => { const r = active && (payload?.[0]?.payload as Row | undefined); return r ? <div className="rounded-lg border border-line bg-raised px-3 py-2 text-xs shadow-xl"><p className="mb-1.5 text-muted">{r.label}</p>{on.map((m) => <p key={m} className="flex items-center gap-2 py-0.5"><Mark m={m} /><span className="flex-1 pr-4">{METRICS[m].label}</span><b className="font-semibold tabular-nums">{show(m, r[m])}</b></p>)}{both && r.prevLabel && <><p className="mb-1 mt-2 text-muted">{r.prevLabel}</p>{on.map((m) => <p key={m} className="flex items-center gap-2 py-0.5 text-muted"><Mark m={m} dashed /><span className="flex-1 pr-4">{METRICS[m].label}</span><span className="tabular-nums">{show(m, r[`${m}Before`])}</span></p>)}</>}{marks.find((x) => x.date === r.date)?.text.slice(0, 4).map((x) => <p key={x} className="mt-1.5 max-w-64">Live: {x}</p>)}</div> : null; }} />
       {both && on.map((m) => <Line key={`${m}Before`} {...line} yAxisId={m} dataKey={`${m}Before`} stroke={`var(--color-${m})`} strokeOpacity={0.7} strokeDasharray="4 3" />)}
+      {marks.map((x) => <ReferenceLine key={x.date} yAxisId={on[0]} x={x.date} stroke="var(--color-muted)" strokeDasharray="6 4" />)}
       {on.map((m) => <Line key={m} {...line} yAxisId={m} dataKey={m} stroke={`var(--color-${m})`} />)}
     </LineChart></ResponsiveContainer></div>
   </div>;

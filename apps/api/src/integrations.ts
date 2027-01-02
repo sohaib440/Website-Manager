@@ -9,7 +9,7 @@ const value = z.string().trim().max(500);
 const Settings = z.object({
   googleClientId: value, googleClientSecret: value, anthropicApiKey: value, githubToken: value,
   dataforseoLogin: value, dataforseoPassword: value, pagespeedKey: value, serpapiKey: value,
-  pexelsKey: value, bingKey: value,
+  pexelsKey: value, pixabayKey: value, bingKey: value,
   changesPaused: z.enum(["true", "false"]), autoPrepare: z.enum(["true", "false"]), autoPublish: z.enum(["true", "false"]),
   disabledAgents: z.string().refine((s) => s.split(",").every((a) => !a || (OPTIONAL_AGENTS as string[]).includes(a)), "Unknown agent"),
   nightlyHour: z.string().regex(/^([0-9]|1\d|2[0-3])$/, "Choose an hour"),

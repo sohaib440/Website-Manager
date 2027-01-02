@@ -86,10 +86,10 @@ export function Trend({ title, data, field, format = (n) => num(n), reversed }: 
   );
 }
 /** A form that slides over the page, so the list behind it keeps its place. The browser keeps the keyboard inside it. */
-export function Panel({ title, onClose, children, reading }: { title: string; onClose: () => void; children: React.ReactNode; /** For long text: wider, and it opens at the top. */ reading?: boolean }) {
+export function Panel({ title, onClose, children, reading }: { title: string; onClose: () => void; children: React.ReactNode; /** For long text: wider, and it opens at the top. */ reading?: boolean | "medium" }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = box.current; if (d && !d.open) { d.showModal(); if (reading) d.scrollTop = 0; else d.querySelector<HTMLElement>("form input, form textarea")?.focus(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <dialog ref={box} aria-label={title} onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(); } }} className={cx("fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full overflow-y-auto border-l border-line bg-card text-text backdrop:bg-black/60", reading ? "max-w-6xl" : "max-w-xl")}>
+  return <dialog ref={box} aria-label={title} onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(); } }} className={cx("fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full overflow-y-auto border-l border-line bg-card text-text backdrop:bg-black/60", reading === "medium" ? "max-w-3xl" : reading ? "max-w-6xl" : "max-w-xl")}>
     <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-card px-5 py-4"><h2 className="text-base font-semibold">{title}</h2><button type="button" aria-label="Close" onClick={onClose} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text"><X size={18} /></button></div>
     {children}
   </dialog>;

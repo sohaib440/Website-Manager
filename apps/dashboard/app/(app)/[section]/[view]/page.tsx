@@ -9,6 +9,7 @@ import { Gaps } from "@/gaps";
 import { CheckedResults, KeywordPlan } from "@/keyword-plan";
 import { GoogleIndex, VisitorDetails } from "@/google-index";
 import { KeywordMap } from "@/keyword-map";
+import { PlacementCheck } from "@/placement";
 import { Switch } from "@/keywords-ui";
 import { findLeaf } from "@/nav";
 import { Analytics, Tracked } from "@/pages";
@@ -24,7 +25,7 @@ const issues = (...types: string[]) => <Issues types={types} />;
 const both = (path: string, ...types: string[]) => <div className="space-y-8"><Issues types={types} /><ServerView path={path} /></div>;
 /** RankPilot does the work by itself. Typing a keyword is only for the curious. */
 const Own = ({ children }: { children: React.ReactNode }) => <details><summary className="cursor-pointer font-medium text-muted hover:text-text">Look up a keyword yourself (optional)</summary><div className="mt-4">{children}</div></details>;
-const Keywords = () => { const [view, setView] = useState<"pages" | "list">("pages"); return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-muted">{view === "pages" ? "One main keyword for each page, and the supporting keywords that belong in the same page." : "The keywords most worth your work, chosen every week from real Google searches. The best ones are tracked and used for new and better pages."}</p><Switch label="View" value={view} onChange={setView} items={[["pages", "By page"], ["list", "Best keywords"]]} /></div>{view === "pages" ? <KeywordMap /> : <KeywordPlan />}</div>; };
+const Keywords = () => { const [view, setView] = useState<"pages" | "place" | "list">("pages"); return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-muted">{view === "pages" ? "One main keyword for each page, and the supporting keywords that belong in the same page." : view === "place" ? "Whether Google shows the right page of yours for each search, and which page should answer it instead." : "The keywords most worth your work, chosen every week from real Google searches. The best ones are tracked and used for new and better pages."}</p><Switch label="View" value={view} onChange={setView} items={[["pages", "By page"], ["place", "Right page?"], ["list", "Best keywords"]]} /></div>{view === "pages" ? <KeywordMap /> : view === "place" ? <PlacementCheck /> : <KeywordPlan />}</div>; };
 /** Pages that are more than a table. Every other address in the menu is described by the API. */
 const PAGES: Record<string, () => React.ReactNode> = {
   "seo/overview": () => <SeoOverview />,

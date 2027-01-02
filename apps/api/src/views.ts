@@ -46,25 +46,6 @@ async function repos(c: Ctx, read: (s: Ctx["sites"][number] & { repo: string }) 
   return { rows, notes, empty: linked.length ? "Nothing here." : "No website has a GitHub repository connected yet." };
 }
 
-/** Clicks and position per day for one page before and after a change. */
-async function effect(websiteId: string, url: string | null, on: Date) {
-  const s = await db.syncState.findUnique({ where: { websiteId_source: { websiteId, source: "gsc" } } });
-  const day = on.toISOString().slice(0, 10);
-  if (!s?.dataThrough) return { result: "No Search Console data" };
-  const to = [addDays(day, 28), s.dataThrough].sort()[0];
-  const days = Math.round((Date.parse(to) - Date.parse(day)) / 864e5);
-  if (days < 7) return { result: "Measuring (needs 7 days of data)" };
-  const period = async (from: string, end: string) => {
-    const date = { gte: from, lte: end };
-    const rows = url ? await db.searchDimDaily.findMany({ where: { websiteId, kind: "page", key: url, date } }) : await db.searchDaily.findMany({ where: { websiteId, date } });
-    const imp = rows.reduce((a, r) => a + r.impressions, 0);
-    return { clicks: rows.reduce((a, r) => a + r.clicks, 0) / days, position: imp ? rows.reduce((a, r) => a + r.position * r.impressions, 0) / imp : null };
-  };
-  if (s.dataFrom && addDays(day, -days) < s.dataFrom) return { result: "Not enough history before the change" };
-  const [a, b] = await Promise.all([period(addDays(day, -days), addDays(day, -1)), period(addDays(day, 1), to)]);
-  return { before: a.clicks, after: b.clicks, posBefore: a.position, posAfter: b.position, result: `${days} days compared` };
-}
-
 const VIEWS: Record<string, (c: Ctx) => Promise<View>> = {
   "websites/health": async (c) => {
     const [runs, issues, speed] = await Promise.all([crawled(c), db.issue.groupBy({ by: ["websiteId", "severity"], where: { ...c.where, status: "open" }, _count: true }), speeds(c)]);
@@ -96,10 +77,6 @@ const VIEWS: Record<string, (c: Ctx) => Promise<View>> = {
     const q = (await keys(c, "query")).filter((r) => r.impressions), top = q.filter((r) => r.position <= 5.5), imp = top.reduce((a, r) => a + r.impressions, 0);
     const rate = imp >= 100 ? top.reduce((a, r) => a + r.clicks, 0) / imp : null;
     return { notes: [rate === null ? "Extra clicks cannot be estimated yet: this website needs more searches where it is already in the top 5." : `Extra clicks are an estimate for 28 days: what each keyword would bring at your own top-5 click rate of ${(rate * 100).toFixed(1)}%.`], tables: [table([["key", "Keyword"], ["position", "Position", "pos"], ["impressions", "Impressions", "num"], ["clicks", "Clicks", "num"], ["extra", "Possible extra clicks", "num"]], q.filter((r) => r.position > 5.5 && r.position <= 30 && r.impressions >= 20).map((r) => ({ ...r, extra: rate === null ? null : Math.max(0, Math.round(r.impressions * rate - r.clicks)) })).sort((a, b) => (b.extra ?? 0) - (a.extra ?? 0) || b.impressions - a.impressions), "None right now. RankPilot looks again every day in your Search Console data.")] };
-  },
-  "growth/experiments": async (c) => {
-    const [recs, ch] = await Promise.all([db.recommendation.findMany({ where: { ...c.where, status: "done" }, orderBy: { decidedAt: "desc" }, take: 40 }), db.codeChange.findMany({ where: { ...c.where, status: "merged", kind: "fix" }, orderBy: { decidedAt: "desc" }, take: 40 })]);
-    return { notes: ["Compares Google clicks per day before and after each finished change. Other things also affect rankings, so treat this as a hint and not proof."], tables: [table([["title", "Change"], ["url", "Page", "url"], ["at", "Done", "date"], ["before", "Clicks/day before", "pos"], ["after", "Clicks/day after", "pos"], ["posBefore", "Position before", "pos"], ["posAfter", "Position after", "pos"], ["result", "Result"]], await Promise.all([...recs, ...ch].filter((x) => x.decidedAt).sort((a, b) => +b.decidedAt! - +a.decidedAt!).map(async (x) => ({ site: c.name(x.websiteId), title: x.title, url: x.url, at: x.decidedAt, ...(await effect(x.websiteId, x.url, x.decidedAt!)) }))), "Mark a recommendation as done, or approve a code change, and its effect is measured here.")] };
   },
   "github/repositories": async (c) => { const r = await repos(c, async (s) => { const i = await gh<{ private: boolean; default_branch: string; pushed_at: string; html_url: string }>(`/repos/${s.repo}`); return [{ repo: s.repo, url: i.html_url, access: i.private ? "private" : "public", branch: s.branch || i.default_branch, at: i.pushed_at }]; }); return { notes: r.notes, tables: [table([["repo", "Repository"], ["url", "Address", "url"], ["access", "Access", "status"], ["branch", "Live branch"], ["at", "Last push", "date"]], r.rows, r.empty)] }; },
   "github/branches": async (c) => { const r = await repos(c, async (s) => (await gh<{ name: string; protected: boolean }[]>(`/repos/${s.repo}/branches?per_page=100`)).map((b) => ({ branch: b.name, protected: b.protected ? "yes" : "no", by: b.name.startsWith("rankpilot/") ? "RankPilot" : "You" }))); return { notes: r.notes, tables: [table([["branch", "Branch"], ["by", "Created by"], ["protected", "Protected", "status"]], r.rows, r.empty)] }; },

@@ -31,7 +31,7 @@ export function Changes({ show, empty, rollback }: { show: (c: Change) => boolea
       {c.status === "preparing" && <p className="text-muted">The Development Agent is reading the code and preparing this change.</p>}
       {c.summary && <p className="max-w-3xl leading-relaxed">{c.summary}</p>}
       {c.error && <ErrorNote>{c.error}</ErrorNote>}
-      {c.status === "merged" && (c.health === "problem" ? <ErrorNote>The website had a problem after this change: {c.healthDetail}</ErrorNote> : <p className="text-muted">{c.health === "ok" ? "Checked after going live: pages open normally." : "RankPilot checks the website about 5 minutes after approval."}</p>)}
+      {c.status === "merged" && (c.health === "problem" ? <ErrorNote>The website had a problem after this change: {c.healthDetail}</ErrorNote> : <p className="text-muted">{c.health === "ok" ? "The website opens normally after the approval. The Results page shows whether visitors see this change." : "RankPilot checks the website about 5 minutes after approval."}</p>)}
       <details className="text-muted"><summary className="cursor-pointer">Why</summary><p className="mt-2 whitespace-pre-line text-xs [overflow-wrap:anywhere]">{c.reason}</p></details>
       {c.kind === "article" && <p><Link className="text-gold" href={withSite("/content/writer")}>Read the page in Article Writer</Link></p>}
       {c.edits.length > 0 && <Diff id={c.id} edits={c.edits} />}

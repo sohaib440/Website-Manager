@@ -1,4 +1,4 @@
-import { Activity, BarChart3, CalendarCheck, Bot, Bug, ClipboardCheck, Code2, FileText, Gauge, Globe, KeyRound, LayoutDashboard, Link2, ListChecks, PenLine, Rocket, Search, Settings, Stethoscope, Swords, TrendingUp, Lightbulb, Network } from "lucide-react";
+import { Activity, ChartNoAxesCombined, BarChart3, CalendarCheck, Bot, Bug, ClipboardCheck, Code2, FileText, Gauge, Globe, KeyRound, LayoutDashboard, Link2, ListChecks, PenLine, Rocket, Search, Settings, Stethoscope, Swords, TrendingUp, Lightbulb, Network } from "lucide-react";
 
 export interface Leaf { href: string; label: string; admin?: boolean; text?: string }
 /** One menu item is one page. Its `items` are the tabs on that page. Only the settings are listed in the menu itself. */
@@ -42,7 +42,7 @@ export const NAV: { label: string; sections: Section[] }[] = [
     s("agents", "AI Agent Center", Bot, [["/agents", "All Agents"], ["active", "Working now"], ["configuration", "Configuration"], ["logs", "Activity"]]),
     s("tasks", "Task Management", ListChecks, [["all", "All"], ["running", "Running"], ["completed", "Completed"], ["failed", "Failed"], ["history", "History"]]),
     s("issues", "Issues & Fixes", Bug, [["/audits", "Open"], ["auto-fixed", "Fixed"], ["investigating", "Being fixed"], ["unresolved", "Unresolved"]]),
-    s("growth", "Growth Intelligence", Lightbulb, [["opportunities", "Opportunities"], ["experiments", "Experiments"], ["/recommendations", "Recommendations"]]),
+    s("growth", "Growth Intelligence", Lightbulb, [["opportunities", "Opportunities"], ["/recommendations", "Recommendations"]]),
   ] },
   { label: "Development & Deployment", sections: [
     s("github", "GitHub & Code Changes", Code2, [["repositories", "Repositories"], ["changes", "Code Changes"], ["branches", "Branches"], ["pulls", "Pull Requests"], ["builds", "Builds and tests"]]),
@@ -50,6 +50,7 @@ export const NAV: { label: string; sections: Section[] }[] = [
   ] },
   { label: "Control Center", sections: [
     s("approvals", "Approvals", ClipboardCheck, [["/approvals", "Approvals"]]),
+    s("results", "Results", ChartNoAxesCombined, [["/results", "Results"]]),
     s("analytics", "Analytics & Revenue", Activity, [["/analytics", "Google search"], ["indexing", "Pages in Google"], ["engagement", "Visitors"], ["adsense", "AdSense income"]]),
     s("reports", "Reports", FileText, [["/reports", "Reports"]]),
   ] },

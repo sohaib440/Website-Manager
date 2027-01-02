@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { BranchPicker } from "@/branches";
 import { send, useApi, useSite, when, type Site } from "@/lib";
-import { BingSettings, DataForSeo, GitHub, Google, PageSpeedSettings, PexelsSettings, RepoForm, SerpApiSettings } from "@/settings";
+import { BingSettings, DataForSeo, GitHub, Google, PageSpeedSettings, PexelsSettings, PixabaySettings, RepoForm, SerpApiSettings } from "@/settings";
 import { ToolLogo } from "@/tool-logos";
 import { Badge, Button, cx, ErrorNote, Field, Loaded, Panel } from "@/ui";
 
@@ -25,7 +25,8 @@ const TOOLS: Tool[] = [
   { id: "github", name: "GitHub", by: "GitHub", gives: "Lets your AIs prepare fixes for your website's code.", settings: () => <GitHub /> },
   { id: "adsense", name: "Google AdSense", by: "Google", gives: "Your income from ads.", settings: () => <Google field="adsenseAccount" />, google: { field: "adsenseAccount", list: "adsense", label: "Account", none: <>This Google account has no AdSense account.</> } },
   { id: "serpapi", name: "SerpApi", by: "SerpApi", gives: "Who ranks at the top of Google, so your AIs can find content gaps.", settings: () => <SerpApiSettings />, keys: [{ name: "serpapiKey", label: "API key", secret: true }], hint: <><A href="https://serpapi.com/manage-api-key">Get a key</A>. The free plan gives 250 searches a month.</>, after: () => { send("POST", "agents/run", { agent: "gaps" }).catch(() => {}); } },
-  { id: "pexels", name: "Pexels", by: "Pexels", gives: "Relevant, professional photos for your new pages.", settings: () => <PexelsSettings />, keys: [{ name: "pexelsKey", label: "API key", secret: true }], hint: <><A href="https://www.pexels.com/api/">Get a key</A>. It is free.</> },
+  { id: "pixabay", name: "Pixabay", by: "Pixabay", gives: "Relevant, professional photos for your new pages.", settings: () => <PixabaySettings />, keys: [{ name: "pixabayKey", label: "API key", secret: true }], hint: <>Free. Log in to Pixabay, open <A href="https://pixabay.com/api/docs/">its API page</A> and copy the text after &quot;Your API key&quot;.</> },
+  { id: "pexels", name: "Pexels", by: "Pexels", gives: "Another photo library for your new pages. Not needed with Pixabay.", settings: () => <PexelsSettings />, keys: [{ name: "pexelsKey", label: "API key", secret: true }], hint: <>Free, but Pexels has paused <A href="https://www.pexels.com/api/">new keys</A> for now.</> },
   { id: "bing", name: "Bing Webmaster Tools", by: "Microsoft", gives: "Your searches in Bing, websites that link to you, and keyword ideas with real numbers.", settings: () => <BingSettings />, keys: [{ name: "bingKey", label: "API key", secret: true }], hint: <>Free. In <A href="https://www.bing.com/webmasters">Bing Webmaster Tools</A> import your websites from Search Console, then open Settings and API access.</>, after: () => { send("POST", "agents/run", { agent: "bing" }).catch(() => {}); } },
   { id: "dataforseo", paid: true, name: "DataForSEO", by: "DataForSEO", gives: "Keyword research, competitors and backlinks.", settings: () => <DataForSeo />, keys: [{ name: "dataforseoLogin", label: "API login" }, { name: "dataforseoPassword", label: "API password", secret: true }], hint: <><A href="https://app.dataforseo.com/api-access">Get the login and password</A>. DataForSEO bills you for each lookup.</> },
 ];

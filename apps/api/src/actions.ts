@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpException, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
-import { activityDetail, activityLog, AGENTS, autostartState, setAutostart, BING, fixClash, fixLinks, structureView, answerService, chancesFor, getSetting, type AgentId, type MenuLink, type NewPage, addDays, aiLabel, approveChange, checksFor, compareRange, createBackup, db, enqueueChange, afterMerge, checkServer, connectServer, deployOverview, disconnectServer, setAutoDeploy, startDeploy, hashPassword, isDropAdvice, isSetupAdvice, sameAdvice, isLookup, issueChange, rejectChange, publishesItself, restoreBackup, runLookup, searchKeys, SOURCES, startRollback, today, enqueueAgent, ARTICLE_KINDS, listArticles, markPublished, nextGap, previewArticle, articleImage, redrawArticle, prepareArticle, rejectArticle, rewriteArticle, startArticle, type Source } from "@rankpilot/core";
+import { changeResults, checkLive, activityDetail, activityLog, AGENTS, autostartState, setAutostart, BING, fixClash, fixLinks, fixPlacement, placementView, structureView, answerService, chancesFor, getSetting, type AgentId, type MenuLink, type NewPage, addDays, aiLabel, approveChange, checksFor, compareRange, createBackup, db, enqueueChange, afterMerge, checkServer, connectServer, deployOverview, disconnectServer, setAutoDeploy, startDeploy, hashPassword, isDropAdvice, isSetupAdvice, sameAdvice, isLookup, issueChange, rejectChange, publishesItself, restoreBackup, runLookup, searchKeys, SOURCES, startRollback, today, enqueueAgent, ARTICLE_KINDS, listArticles, markPublished, nextGap, previewArticle, articleImage, redrawArticle, prepareArticle, rejectArticle, rewriteArticle, startArticle, type Source } from "@rankpilot/core";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { Credentials, currentSession, userOf } from "./auth.ts";
@@ -182,6 +182,18 @@ export class ActionsController {
 
   @Get("research")
   research(@Query("site") site: string, @Query("kind") kind: string) { return db.research.findMany({ where: { websiteId: site ?? "", kind }, orderBy: { createdAt: "desc" }, take: 10 }); }
+
+  /** What every approved change did, before and after. */
+  @Get("results")
+  async results(@Query("site") site?: string) { return changeResults((await db.website.findMany({ where: site ? { id: site } : {}, select: { id: true } })).map((w) => w.id)); }
+  @Post("results/check")
+  checkResults(@Body() body: unknown) { const b = parse(z.object({ site: z.string().optional() }), body); return explain(async () => { for (const w of await db.website.findMany({ where: b.site ? { id: b.site } : {}, select: { id: true } })) await checkLive(w.id); return { ok: true }; }); }
+
+  /** Every search with the page Google shows and the page that should answer it. */
+  @Get("placement")
+  placement(@Query("site") site: string) { return placementView(site ?? ""); }
+  @Post("placement/fix")
+  fixPlace(@Body() body: unknown) { const b = parse(z.object({ site: z.string(), key: z.string().max(300) }), body); return explain(async () => { await fixPlacement(b.site, b.key); return { ok: true }; }); }
 
   @Post("research")
   lookup(@Body() body: unknown) {
